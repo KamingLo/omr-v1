@@ -6,19 +6,6 @@ venv/
 .venv/
 env/
 
-# Data Operasional & Hasil Scan OMR
-data/master/*
-data/dataset/*
-data/raw_data/*
-output/*
-
-# Kecualikan .gitkeep jika ingin struktur folder tetap ada di repo
-!data/**/.gitkeep
-!output/**/.gitkeep
-
-# File Model PyTorch (hapus baris ini jika ingin ikut di-push ke Git)
-models/*.pth
-models/*.pt
 
 # OS & Editor
 .DS_Store
