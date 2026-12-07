@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Auto 5-Angle Generator & ZIP Export</title>
+  <!-- Load OpenCV.js dan JSZip dari CDN -->
+  <script async src="https://opencv.org" onload="onOpenCvReady()"></script>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 1100px; margin: 30px auto; padding: 0 15px; background: #f9f9f9; }
+    .controls { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 15px; }
+    button, input { padding: 10px 15px; cursor: pointer; font-size: 14px; }
+    button:disabled { cursor: not-allowed; opacity: 0.5; }
+    #status { font-weight: bold; color: #0066cc; margin-bottom: 15px; }
+    
+    /* Grouping per foto asli */
+    .photo-group { background: #fff; padding: 15px; border-radius: 8px; margin-bottom: 25px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+    .photo-group h3 { margin-top: 0; font-size: 16px; border-bottom: 1px solid #eee; padding-bottom: 10px; color: #333; }
+    .grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 768px) { .grid-5 { grid-template-columns: repeat(2, 1fr); } }
+    
+    .card { border: 1px solid #e0e0e0; padding: 8px; border-radius: 6px; text-align: center; background: #fafafa; }
+    .card canvas { max-width: 100%; height: auto; border-radius: 4px; background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+    .card p { font-size: 12px; font-weight: bold; color: #444; margin: 6px 0 0; }
+  </style>
+</head>
+<body>
+
+  <h2>Auto 5-Angle Generator (1 Default + 4 Angle)</h2>
+  <div id="status">Memuat OpenCV.js... Mohon tunggu sebentar.</div>
+
+  <div class="controls">
+    <!-- Sekali pilih file langsung jalan -->
+    <input type="file" id="upload" accept="image/*" multiple disabled />
+    
+    <label>Intensitas Miring: 
+      <input type="number" id="intensitas" value="0.15" step="0.05" min="0.05" max="0.4" style="width: 65px;" disabled>
+    </label>
+
+    <button id="btnDownload" onclick="downloadZip()" disabled style="background: #28a745; color: white; border: none; border-radius: 4px; font-weight: bold;">
+      Download Semua (.ZIP)
+    </button>
+  </div>
+
+  <!-- Area Preview Hasil -->
+  <div id="previewContainer"></div>
+
+  <script>
+    let hasilBlobs = [];
+    const daftarAngle = ['default', 'kiri', 'kanan', 'atas', 'bawah'];
+
+    function onOpenCvReady() {
+      document.getElementById('status').innerText = "Siap! Pilih foto Anda (bisa banyak sekaligus), proses akan berjalan otomatis.";
+      document.getElementById('upload').disabled = false;
+      document.getElementById('intensitas').disabled = false;
+    }
+
+    // Otomatis jalan saat file di-upload atau intensitas diubah
+    document.getElementById('upload').addEventListener('change', prosesOtomatis);
+    document.getElementById('intensitas').addEventListener('change', () => {
+      if (document.getElementById('upload').files.length > 0) prosesOtomatis();
+    });
+
+    async function prosesOtomatis() {
+      const files = Array.from(document.getElementById('upload').files);
+      if (files.length === 0) return;
+
+      const container = document.getElementById('previewContainer');
+      const intensitas = parseFloat(document.getElementById('intensitas').value);
+
+      container.innerHTML = "";
+      hasilBlobs = [];
+      document.getElementById('btnDownload').disabled = true;
+      document.getElementById('status').innerText = `Memproses ${files.length} foto menjadi ${files.length * 5} variasi...`;
+
+      // Beri jeda 50ms agar teks status sempat ter-render di browser
+      await new Promise(r => setTimeout(r, 50));
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const img = await loadImage(file);
+        const namaDasar = file.name.replace(/\.[^/.]+$/, "");
+
+        // Buat container grup untuk 1 foto (isi 5 variasi)
+        const groupDiv = document.createElement('div');
+        groupDiv.className = 'photo-group';
+        groupDiv.innerHTML = `<h3>Foto ${i + 1}: ${file.name}</h3>`;
+        
+        const gridDiv = document.createElement('div');
+        gridDiv.className = 'grid-5';
+
+        // Loop otomatis untuk 5 variasi: default, kiri, kanan, atas, bawah
+        for (const arah of daftarAngle) {
+          const card = document.createElement('div');
+          card.className = 'card';
+          
+          const canvas = document.createElement('canvas');
+          const label = document.createElement('p');
+          
+          const namaFileBaru = `${namaDasar}_${arah}.png`;
+          label.innerText = arah.toUpperCase();
+
+          // Proses gambar ke canvas
+          terapkanPerspektif(img, canvas, arah, intensitas);
+
+          card.appendChild(canvas);
+          card.appendChild(label);
+          gridDiv.appendChild(card);
+
+          // Simpan ke array untuk ZIP
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+          hasilBlobs.push({ name: namaFileBaru, blob: blob });
+        }
+
+        groupDiv.appendChild(gridDiv);
+        container.appendChild(groupDiv);
+      }
+
+      document.getElementById('status').innerText = `Selesai! Total ${hasilBlobs.length} gambar siap didownload (1 Default + 4 Angle per foto).`;
+      document.getElementById('btnDownload').disabled = false;
+    }
+
+    function loadImage(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.src = URL.createObjectURL(file);
+        img.onload = () => resolve(img);
+      });
+    }
+
+    function terapkanPerspektif(imgElement, canvasOutput, arah, intensitas) {
+      let src = cv.imread(imgElement);
+      let lebar = src.cols;
+      let tinggi = src.rows;
+
+      // Jika 'default', langsung tampilkan gambar asli tanpa miring
+      if (arah === 'default') {
+        cv.imshow(canvasOutput, src);
+        src.delete();
+        return;
+      }
+
+      let dst = new cv.Mat();
+      let geserX = lebar * intensitas;
+      let geserY = tinggi * intensitas;
+
+      let titikAwal = cv.matFromArray(4, 1, cv.CV_32FC2, [
+        0, 0,  lebar, 0,  0, tinggi,  lebar, tinggi
+      ]);
+
+      let koordinatTujuan = [];
+      if (arah === 'kanan') {
+        koordinatTujuan = [0, 0, lebar - geserX, geserY, 0, tinggi, lebar - geserX, tinggi - geserY];
+      } else if (arah === 'kiri') {
+        koordinatTujuan = [geserX, geserY, lebar, 0, geserX, tinggi - geserY, lebar, tinggi];
+      } else if (arah === 'atas') {
+        koordinatTujuan = [geserX, geserY, lebar - geserX, geserY, 0, tinggi, lebar, tinggi];
+      } else if (arah === 'bawah') {
+        koordinatTujuan = [0, 0, lebar, 0, geserX, tinggi - geserY, lebar - geserX, tinggi - geserY];
+      }
+
+      let titikTujuan = cv.matFromArray(4, 1, cv.CV_32FC2, koordinatTujuan);
+      let M = cv.getPerspectiveTransform(titikAwal, titikTujuan);
+
+      cv.warpPerspective(src, dst, M, new cv.Size(lebar, tinggi), cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(0, 0, 0, 0));
+      cv.imshow(canvasOutput, dst);
+
+      src.delete(); dst.delete(); M.delete(); titikAwal.delete(); titikTujuan.delete();
+    }
+
+    async function downloadZip() {
+      if (hasilBlobs.length === 0) return;
+
+      document.getElementById('status').innerText = "Membungkus semua file ke dalam ZIP...";
+      const zip = new JSZip();
+
+      hasilBlobs.forEach(item => {
+        zip.file(item.name, item.blob);
+      });
+
+      const zipContent = await zip.generateAsync({ type: "blob" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(zipContent);
+      link.download = "5_angles_export.zip";
+      link.click();
+
+      document.getElementById('status').innerText = "File ZIP berhasil didownload!";
+    }
+  </script>
+
+</body>
+</html>

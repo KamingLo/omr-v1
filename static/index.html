@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>OMR Scanner — Jepret Sekali &amp; Auto-Dataset</title>
+  <style>
+    :root {
+      --bg: #0c0e13;
+      --panel: #161a23;
+      --panel-2: #1f2532;
+      --border: #2c3445;
+      --text: #eef2f8;
+      --muted: #98a2b3;
+      --accent: #4f8cff;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 36px;
+    }
+    header {
+      padding: 12px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    header h1 { margin: 0; font-size: 1rem; font-weight: 600; }
+    .status-dot {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .status-dot.ok { border-color: var(--green); color: #86efac; }
+    .status-dot.err { border-color: var(--red); color: #fca5a5; }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 10px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 9px 6px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    main { padding: 12px; max-width: 640px; margin: 0 auto; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .camera-box {
+      position: relative;
+      width: 100%;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      aspect-ratio: 3 / 4;
+      max-height: 64vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .overlay-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #masterOverlayImg {
+      object-fit: cover;
+      opacity: 0.35;
+    }
+
+    .controls { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    label { font-size: 0.76rem; color: var(--muted); display: block; margin-bottom: 3px; }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); margin: 2px 0; }
+    button {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-success { background: #15803d; border-color: var(--green); color: #fff; }
+    .btn-amber { background: #b45309; border-color: var(--amber); color: #fff; }
+    .btn-danger { background: #991b1b; border-color: var(--red); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
+
+    .hidden { display: none !important; }
+    .msg {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      margin-bottom: 10px;
+    }
+    .msg-info { background: rgba(79,140,255,0.14); border: 1px solid var(--accent); }
+    .msg-err { background: rgba(239,68,68,0.14); border: 1px solid var(--red); color: #fecaca; }
+    .msg-ok { background: rgba(34,197,94,0.14); border: 1px solid var(--green); color: #bbf7d0; }
+
+    .editor-wrap {
+      position: relative;
+      width: 100%;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--amber);
+    }
+    #roiEditorCanvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      touch-action: none;
+    }
+    .block-pills { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+    .block-pill {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .block-pill.active { background: var(--amber); border-color: var(--amber); color: #111; }
+
+    .review-card {
+      background: var(--panel-2);
+      border: 1px solid var(--amber);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .review-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .review-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.18);
+      color: #fde68a;
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      white-space: nowrap;
+    }
+    .review-strip-wrap {
+      position: relative;
+      margin: 10px 0;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #000;
+      cursor: zoom-in;
+    }
+    .review-strip {
+      width: 100%;
+      display: block;
+      object-fit: contain;
+      min-height: 76px;
+    }
+    .zoom-hint {
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(12, 14, 19, 0.8);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      pointer-events: none;
+    }
+    .opt-grid {
+      display: grid;
+      grid-template-columns: repeat(var(--opt-cols, 5), minmax(0, 1fr));
+      gap: 6px;
+    }
+    .opt-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      padding: 5px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      text-align: center;
+      min-width: 0;
+    }
+    .opt-card.uncertain {
+      border-color: rgba(245, 158, 11, 0.75);
+      background: rgba(245, 158, 11, 0.08);
+    }
+    .opt-card.selected {
+      border-color: var(--green);
+      background: rgba(34, 197, 94, 0.22);
+      box-shadow: 0 0 0 1px var(--green);
+    }
+    .opt-thumb {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #000;
+      display: block;
+    }
+    .opt-letter {
+      font-size: 0.95rem;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .opt-card.selected .opt-letter { color: #86efac; }
+    .opt-prob {
+      font-size: 0.68rem;
+      color: var(--muted);
+      line-height: 1;
+    }
+    .opt-card.uncertain .opt-prob { color: #fde68a; font-weight: 700; }
+    .opt-card.selected .opt-prob { color: #bbf7d0; }
+    .opt-empty-btn {
+      width: 100%;
+      margin-top: 8px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+    .opt-empty-btn.selected {
+      border-color: var(--green);
+      background: rgba(34, 197, 94, 0.22);
+      color: #86efac;
+    }
+
+    dialog.zoom-modal {
+      width: min(94vw, 600px);
+      max-width: none;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+    }
+    dialog.zoom-modal::backdrop {
+      background: rgba(0, 0, 0, 0.82);
+    }
+    .zoom-modal-img {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #000;
+      display: block;
+      margin: 10px 0;
+    }
+
+    .score-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px;
+      background: var(--panel-2);
+      border-radius: 10px;
+      border: 1px solid var(--green);
+      margin-bottom: 10px;
+    }
+    .score-num { font-size: 2rem; font-weight: 800; color: #86efac; }
+    .proof-img { width: 100%; border-radius: 10px; border: 1px solid var(--border); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+
+    .key-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+    .key-chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px;
+      text-align: center;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .key-chip b { color: var(--accent); }
+
+    .ds-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>OMR Scanner HP</h1>
+  <span id="statusBadge" class="status-dot">Menghubungkan...</span>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" data-tab="scan">1. Scan Siswa</button>
+  <button class="tab-btn" data-tab="master">2. Master Kunci</button>
+  <button class="tab-btn" data-tab="rekap">3. Rekap &amp; Dataset</button>
+</div>
+
+<main>
+  <div id="alertBox" class="msg hidden"></div>
+
+  <!-- KAMERA BERSAMA -->
+  <div id="cameraSection" class="card">
+    <div class="camera-box" id="cameraBox">
+      <video id="video" autoplay playsinline muted></video>
+      <img id="masterOverlayImg" class="overlay-layer hidden" alt="Overlay Kunci" />
+      <canvas id="roiCanvas" class="overlay-layer hidden"></canvas>
+    </div>
+
+    <!-- Kontrol Tab Scan -->
+    <div id="scanControls" class="controls">
+      <div class="row">
+        <button id="btnScan" class="btn-primary" style="flex:2;">
+          Jepret &amp; Scan
+        </button>
+        <button id="btnUploadScanFile" style="flex:1;">Dari Galeri</button>
+        <input type="file" id="scanFileInput" accept="image/*" class="hidden" />
+      </div>
+
+      <div class="row">
+        <div style="flex:1;">
+          <input type="text" id="studentName" placeholder="Nama / No Absen Siswa..." />
+        </div>
+      </div>
+
+      <div>
+        <label>Transparansi Overlay Master: <span id="opVal">35%</span></label>
+        <input type="range" id="opacitySlider" min="0" max="85" value="35" />
+      </div>
+
+      <label style="display:flex; align-items:center; gap:6px; color:var(--text); margin:0;">
+        <input type="checkbox" id="useAlign" checked />
+        Auto-Luruskan Kertas (ORB + Homography)
+      </label>
+
+      <label style="display:flex; align-items:center; gap:6px; color:var(--text); margin:0;">
+        <input type="checkbox" id="saveDatasetChk" checked />
+        Otomatis tambah potongan kotak ke Dataset latihan
+      </label>
+    </div>
+
+    <!-- Kontrol Tab Master -->
+    <div id="masterControls" class="controls hidden">
+      <div style="font-size:0.8rem; color:var(--muted);">
+        Foto lembar <b>Kunci Jawaban</b> dulu, lalu atur posisi kotak ceknya langsung di bawah.
+      </div>
+      <div class="row">
+        <button id="btnCaptureMaster" class="btn-amber" style="flex:2;">Jepret Master Kunci</button>
+        <button id="btnUploadMasterFile" style="flex:1;">Dari Galeri</button>
+        <input type="file" id="masterFileInput" accept="image/*" class="hidden" />
+      </div>
+    </div>
+  </div>
+
+  <!-- EDITOR KOTAK CEK MASTER KUNCI -->
+  <div id="roiEditorSection" class="card hidden">
+    <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+      <b>Atur Kotak Cek Master Kunci</b>
+      <button id="btnToggleCamera" class="btn-sm">Buka/Tutup Kamera</button>
+    </div>
+    <div style="font-size:0.76rem; color:var(--muted); margin-bottom:8px;">
+      Geser 4 titik kuning (<b>TL, TR, BR, BL</b>) pakai jari/mouse agar kotak merah pas di huruf A–E.
+    </div>
+
+    <div class="editor-wrap">
+      <canvas id="roiEditorCanvas"></canvas>
+    </div>
+
+    <div class="block-pills" id="editorBlockPills"></div>
+
+    <div id="editorBlockControls" class="controls" style="margin-top:8px;">
+      <div class="grid-2">
+        <div>
+          <label>Jumlah Baris (Soal)</label>
+          <input type="number" id="edRows" min="1" max="100" value="15" />
+        </div>
+        <div>
+          <label>Jumlah Kolom</label>
+          <input type="number" id="edCols" min="1" max="10" value="5" />
+        </div>
+      </div>
+
+      <label style="display:flex; align-items:center; gap:6px; color:var(--text); margin:0;">
+        <input type="checkbox" id="edSkipFirst" />
+        Abaikan Kolom 1 (jika kolom No. Soal ikut masuk kotak)
+      </label>
+
+      <div class="grid-2">
+        <div>
+          <label>Padding X (Lebar): <span id="edPadXVal">4%</span></label>
+          <input type="range" id="edPadX" min="-20" max="35" value="4" />
+        </div>
+        <div>
+          <label>Padding Y (Tinggi): <span id="edPadYVal">4%</span></label>
+          <input type="range" id="edPadY" min="-20" max="35" value="4" />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label>Geser X: <span id="edOffXVal">0%</span></label>
+          <input type="range" id="edOffX" min="-30" max="30" value="0" />
+        </div>
+        <div>
+          <label>Geser Y: <span id="edOffYVal">0%</span></label>
+          <input type="range" id="edOffY" min="-30" max="30" value="0" />
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="btnAddBlock" class="btn-sm" style="flex:1;">+ Tambah Kolom</button>
+        <button id="btnDelBlock" class="btn-sm btn-danger" style="flex:1;">Hapus Blok</button>
+      </div>
+
+      <button id="btnSaveRoi" class="btn-success" style="width:100%;">
+        Simpan Kotak &amp; Baca Kunci Jawaban
+      </button>
+    </div>
+  </div>
+
+  <!-- PANEL TANYA AKU -->
+  <div id="reviewSection" class="card hidden">
+    <div class="review-head" style="margin-bottom:6px;">
+      <h3 style="margin:0; color:var(--amber);">Perlu Konfirmasi Kamu</h3>
+      <span id="reviewCountBadge" class="review-badge">0 soal</span>
+    </div>
+    <div style="font-size:0.82rem; color:var(--muted); margin-bottom:10px;">
+      Ketuk foto baris untuk memperbesar, lalu pilih kotak jawaban yang benar di bawahnya:
+    </div>
+    <div id="reviewList"></div>
+    <div class="row" style="margin-top:10px;">
+      <button id="btnCancelReview" style="flex:1;">Batal</button>
+      <button id="btnConfirmReview" class="btn-success" style="flex:2;">Simpan &amp; Hitung Nilai</button>
+    </div>
+  </div>
+
+  <!-- MODAL ZOOM FOTO BARIS -->
+  <dialog id="zoomModal" class="zoom-modal">
+    <div class="review-head">
+      <b id="zoomModalTitle">Detail Baris Soal</b>
+      <button id="btnCloseZoom" class="btn-sm">Tutup</button>
+    </div>
+    <img id="zoomModalImg" class="zoom-modal-img" alt="Perbesar baris soal" />
+    <div id="zoomModalReason" style="font-size:0.78rem; color:var(--muted);"></div>
+  </dialog>
+
+  <!-- PANEL HASIL SKOR & BUKTI OVERLAY -->
+  <div id="resultSection" class="card hidden">
+    <div class="score-banner">
+      <div>
+        <div id="resName" style="font-weight:700; font-size:1rem;">-</div>
+        <div id="resStats" style="font-size:0.8rem; color:var(--muted);">-</div>
+      </div>
+      <div id="resScore" class="score-num">0</div>
+    </div>
+    <img id="resProofImg" class="proof-img" alt="Bukti koreksi" />
+    <button id="btnScanNext" class="btn-primary" style="width:100%; margin-top:10px;">Scan Siswa Berikutnya</button>
+  </div>
+
+  <!-- PANEL DAFTAR KUNCI JAWABAN -->
+  <div id="masterKeySection" class="card hidden">
+    <div class="row" style="justify-content:space-between;">
+      <b>Kunci Jawaban Aktif</b>
+      <button id="btnSaveMasterKey" class="btn-success btn-sm">Simpan Perubahan</button>
+    </div>
+    <div style="font-size:0.76rem; color:var(--muted); margin-top:4px;">
+      Tap nomor soal jika ingin mengubah kunci secara manual (A &rarr; B &rarr; C &rarr; D &rarr; E &rarr; -).
+    </div>
+    <div id="masterKeyGrid" class="key-grid"></div>
+  </div>
+
+  <!-- TAB REKAP NILAI & DATASET -->
+  <div id="rekapSection" class="card hidden">
+    <div class="ds-box">
+      <div>
+        <b>Dataset Terkumpul (untuk Re-Training)</b><br/>
+        <span style="color:var(--muted);" id="dsStatsText">0_kosong: 0 | 1_silang: 0 | raw_data: 0 foto</span>
+      </div>
+      <a href="/api/download-dataset" style="text-decoration:none;">
+        <button class="btn-amber btn-sm">Download Dataset (.zip)</button>
+      </a>
+    </div>
+
+    <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+      <b>Rekap Nilai (Excel)</b>
+      <a href="/api/download-excel" style="text-decoration:none;">
+        <button class="btn-success btn-sm">Download .xlsx</button>
+      </a>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr><th>Nama</th><th>Skor</th><th>B/S/K</th><th>Manual</th></tr>
+        </thead>
+        <tbody id="rekapBody"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+const state = {
+  tab: 'scan',
+  roi: null,
+  activeBlockIdx: 0,
+  draggingCornerIdx: -1,
+  masterImgObj: null,
+  showMasterCamera: true,
+  status: null,
+  masterAnswers: {},
+  pendingScanId: null,
+  reviewDecisions: {},
+  stream: null
+};
+
+const video = document.getElementById('video');
+const masterOverlayImg = document.getElementById('masterOverlayImg');
+const roiCanvas = document.getElementById('roiCanvas');
+const editorCanvas = document.getElementById('roiEditorCanvas');
+const alertBox = document.getElementById('alertBox');
+
+function showAlert(text, type = 'info') {
+  alertBox.textContent = text;
+  alertBox.className = `msg msg-${type}`;
+  alertBox.classList.remove('hidden');
+}
+function hideAlert() { alertBox.classList.add('hidden'); }
+
+function computeH(dstPts) {
+  const src = [[0,0],[1,0],[1,1],[0,1]];
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [u,v] = src[i], [x,y] = [dstPts[i].x, dstPts[i].y];
+    A.push([u,v,1,0,0,0,-x*u,-x*v]); b.push(x);
+    A.push([0,0,0,u,v,1,-y*u,-y*v]); b.push(y);
+  }
+  const n = 8, M = A.map((r,i) => [...r, b[i]]);
+  for (let col = 0; col < n; col++) {
+    let mr = col;
+    for (let r = col+1; r < n; r++) if (Math.abs(M[r][col]) > Math.abs(M[mr][col])) mr = r;
+    [M[col], M[mr]] = [M[mr], M[col]];
+    const p = M[col][col] || 1e-12;
+    for (let j = col; j <= n; j++) M[col][j] /= p;
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const f = M[r][col];
+      for (let j = col; j <= n; j++) M[r][j] -= f * M[col][j];
+    }
+  }
+  const h = M.map(r => r[n]);
+  return [[h[0],h[1],h[2]],[h[3],h[4],h[5]],[h[6],h[7],1]];
+}
+
+function applyH(H, u, v) {
+  const w = H[2][0]*u + H[2][1]*v + H[2][2];
+  return { x: (H[0][0]*u + H[0][1]*v + H[0][2])/w, y: (H[1][0]*u + H[1][1]*v + H[1][2])/w };
+}
+
+function getCellUV(blk, r, c) {
+  const cols = Number(blk.cols), rows = Number(blk.rows);
+  const colSplits = (blk.colSplits && blk.colSplits.length === cols + 1)
+    ? blk.colSplits : Array.from({length: cols + 1}, (_,i) => i / cols);
+  const rowSplits = (blk.rowSplits && blk.rowSplits.length === rows + 1)
+    ? blk.rowSplits : Array.from({length: rows + 1}, (_,i) => i / rows);
+
+  const c0 = colSplits[c], c1 = colSplits[c + 1];
+  const r0 = rowSplits[r], r1 = rowSplits[r + 1];
+  const cw = c1 - c0, rh = r1 - r0;
+  const px = (Number(blk.padX ?? blk.pad ?? 4)) / 100;
+  const py = (Number(blk.padY ?? blk.pad ?? 4)) / 100;
+  const ox = (Number(blk.offX ?? 0)) / 100;
+  const oy = (Number(blk.offY ?? 0)) / 100;
+
+  return {
+    u0: c0 + cw * (px + ox),
+    u1: c1 - cw * (px - ox),
+    v0: r0 + rh * (py + oy),
+    v1: r1 - rh * (py - oy)
+  };
+}
+
+async function startCamera() {
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1440 }
+      },
+      audio: false
+    });
+    video.srcObject = state.stream;
+    video.onloadedmetadata = () => {
+      drawCameraRoiGuide();
+    };
+  } catch (err) {
+    showAlert('Gagal membuka kamera: ' + err.message + '. Pastikan akses pakai HTTPS dan izin kamera aktif.', 'err');
+  }
+}
+
+function captureFrameBlob(maxWidth = 0, quality = 0.92) {
+  return new Promise((resolve, reject) => {
+    if (!video.videoWidth) return reject(new Error('Kamera belum siap.'));
+    const c = document.createElement('canvas');
+    const box = document.getElementById('cameraBox').getBoundingClientRect();
+    const boxRatio = box.width / box.height;
+    const vidRatio = video.videoWidth / video.videoHeight;
+
+    let sx = 0, sy = 0, sw = video.videoWidth, sh = video.videoHeight;
+    if (vidRatio > boxRatio) {
+      sw = Math.round(video.videoHeight * boxRatio);
+      sx = Math.round((video.videoWidth - sw) / 2);
+    } else {
+      sh = Math.round(video.videoWidth / boxRatio);
+      sy = Math.round((video.videoHeight - sh) / 2);
+    }
+
+    let dw = sw, dh = sh;
+    if (maxWidth > 0 && sw > maxWidth) {
+      const s = maxWidth / sw;
+      dw = Math.round(sw * s);
+      dh = Math.round(sh * s);
+    }
+
+    c.width = dw;
+    c.height = dh;
+    c.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+    c.toBlob(blob => resolve(blob), 'image/jpeg', quality);
+  });
+}
+
+// ===================== CAMERA ROI GUIDE & EDITOR =====================
+function drawCameraRoiGuide() {
+  if (!state.roi || !state.roi.blocks) return;
+  const box = document.getElementById('cameraBox').getBoundingClientRect();
+  if (box.width < 10) return;
+  roiCanvas.width = Math.round(box.width);
+  roiCanvas.height = Math.round(box.height);
+  const ctx = roiCanvas.getContext('2d');
+  ctx.clearRect(0, 0, roiCanvas.width, roiCanvas.height);
+  drawBlocksOnCtx(ctx, roiCanvas.width, roiCanvas.height, false);
+}
+
+function drawBlocksOnCtx(ctx, w, h, interactive) {
+  if (!state.roi || !state.roi.blocks) return;
+  const cornerLabels = ['TL', 'TR', 'BR', 'BL'];
+
+  state.roi.blocks.forEach((blk, bIdx) => {
+    if (!blk.corners || blk.corners.length !== 4) return;
+    const isActive = interactive && (bIdx === state.activeBlockIdx);
+    const pts = blk.corners.map(c => ({ x: c.nx * w, y: c.ny * h }));
+    const H = computeH(pts);
+    const startCol = blk.skipFirstCol ? 1 : 0;
+
+    ctx.lineWidth = Math.max(1.2, w * 0.002);
+    for (let r = 0; r < blk.rows; r++) {
+      for (let c = 0; c < blk.cols; c++) {
+        const { u0, u1, v0, v1 } = getCellUV(blk, r, c);
+        const p00 = applyH(H, u0, v0), p10 = applyH(H, u1, v0);
+        const p11 = applyH(H, u1, v1), p01 = applyH(H, u0, v1);
+
+        ctx.strokeStyle = c < startCol
+          ? 'rgba(148, 163, 184, 0.35)'
+          : (isActive ? 'rgba(239, 68, 68, 0.95)' : 'rgba(79, 140, 255, 0.72)');
+
+        ctx.beginPath();
+        ctx.moveTo(p00.x, p00.y); ctx.lineTo(p10.x, p10.y);
+        ctx.lineTo(p11.x, p11.y); ctx.lineTo(p01.x, p01.y);
+        ctx.closePath(); ctx.stroke();
+      }
+    }
+
+    if (interactive) {
+      const radius = Math.max(13, w * 0.022);
+      pts.forEach((p, i) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = isActive ? '#f59e0b' : 'rgba(79, 140, 255, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#000';
+        ctx.font = `bold ${Math.round(radius * 0.9)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cornerLabels[i], p.x, p.y);
+      });
+    }
+  });
+}
+
+function loadMasterImgForEditor(url) {
+  const img = new Image();
+  img.onload = () => {
+    state.masterImgObj = img;
+    renderRoiEditor();
+  };
+  img.src = url;
+}
+
+function renderRoiEditor() {
+  if (!state.masterImgObj) return;
+  editorCanvas.width = state.masterImgObj.width;
+  editorCanvas.height = state.masterImgObj.height;
+  const ctx = editorCanvas.getContext('2d');
+  ctx.drawImage(state.masterImgObj, 0, 0);
+  drawBlocksOnCtx(ctx, editorCanvas.width, editorCanvas.height, true);
+}
+
+function renderEditorBlockPills() {
+  const wrap = document.getElementById('editorBlockPills');
+  wrap.innerHTML = '';
+  if (!state.roi || !state.roi.blocks) return;
+  if (state.activeBlockIdx >= state.roi.blocks.length) state.activeBlockIdx = 0;
+
+  state.roi.blocks.forEach((blk, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'block-pill' + (idx === state.activeBlockIdx ? ' active' : '');
+    btn.textContent = `${blk.name || 'Blok ' + (idx+1)} (${blk.rows}×${blk.cols})`;
+    btn.onclick = () => {
+      state.activeBlockIdx = idx;
+      renderEditorBlockPills();
+      syncEditorInputs();
+      renderRoiEditor();
+    };
+    wrap.appendChild(btn);
+  });
+  syncEditorInputs();
+}
+
+function getActiveEditorBlock() {
+  if (!state.roi || !state.roi.blocks || !state.roi.blocks.length) return null;
+  return state.roi.blocks[state.activeBlockIdx] || state.roi.blocks[0];
+}
+
+function syncEditorInputs() {
+  const b = getActiveEditorBlock();
+  if (!b) return;
+  document.getElementById('edRows').value = b.rows;
+  document.getElementById('edCols').value = b.cols;
+  document.getElementById('edSkipFirst').checked = !!b.skipFirstCol;
+  const padX = b.padX ?? b.pad ?? 4;
+  const padY = b.padY ?? b.pad ?? 4;
+  const offX = b.offX ?? 0;
+  const offY = b.offY ?? 0;
+  document.getElementById('edPadX').value = padX;
+  document.getElementById('edPadY').value = padY;
+  document.getElementById('edOffX').value = offX;
+  document.getElementById('edOffY').value = offY;
+  document.getElementById('edPadXVal').textContent = padX + '%';
+  document.getElementById('edPadYVal').textContent = padY + '%';
+  document.getElementById('edOffXVal').textContent = offX + '%';
+  document.getElementById('edOffYVal').textContent = offY + '%';
+}
+
+['edRows', 'edCols', 'edSkipFirst', 'edPadX', 'edPadY', 'edOffX', 'edOffY'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    const b = getActiveEditorBlock();
+    if (!b) return;
+    const newRows = Math.max(1, Math.min(100, parseInt(document.getElementById('edRows').value) || 1));
+    const newCols = Math.max(1, Math.min(10, parseInt(document.getElementById('edCols').value) || 1));
+    if (newRows !== b.rows) { b.rows = newRows; delete b.rowSplits; }
+    if (newCols !== b.cols) { b.cols = newCols; delete b.colSplits; }
+    b.skipFirstCol = document.getElementById('edSkipFirst').checked;
+    b.padX = parseInt(document.getElementById('edPadX').value) || 0;
+    b.padY = parseInt(document.getElementById('edPadY').value) || 0;
+    b.offX = parseInt(document.getElementById('edOffX').value) || 0;
+    b.offY = parseInt(document.getElementById('edOffY').value) || 0;
+
+    document.getElementById('edPadXVal').textContent = b.padX + '%';
+    document.getElementById('edPadYVal').textContent = b.padY + '%';
+    document.getElementById('edOffXVal').textContent = b.offX + '%';
+    document.getElementById('edOffYVal').textContent = b.offY + '%';
+
+    renderEditorBlockPills();
+    renderRoiEditor();
+    drawCameraRoiGuide();
+  });
+});
+
+document.getElementById('btnAddBlock').onclick = () => {
+  if (!state.roi) state.roi = { crop_size: 96, blocks: [] };
+  const n = state.roi.blocks.length + 1;
+  const ref = getActiveEditorBlock();
+  const offset = (n % 2 === 0) ? 0.42 : 0.08;
+  state.roi.blocks.push({
+    id: 'B' + n + '_' + Math.random().toString(36).slice(2, 4),
+    name: 'Kolom ' + n,
+    rows: ref ? ref.rows : 15,
+    cols: ref ? ref.cols : 5,
+    skipFirstCol: ref ? !!ref.skipFirstCol : false,
+    padX: ref ? (ref.padX ?? 4) : 4,
+    padY: ref ? (ref.padY ?? 4) : 4,
+    offX: 0,
+    offY: 0,
+    corners: [
+      { nx: offset, ny: 0.15 },
+      { nx: Math.min(0.95, offset + 0.44), ny: 0.15 },
+      { nx: Math.min(0.95, offset + 0.44), ny: 0.85 },
+      { nx: offset, ny: 0.85 }
+    ]
+  });
+  state.activeBlockIdx = state.roi.blocks.length - 1;
+  renderEditorBlockPills();
+  renderRoiEditor();
+  drawCameraRoiGuide();
+};
+
+document.getElementById('btnDelBlock').onclick = () => {
+  if (!state.roi || state.roi.blocks.length <= 1) return alert('Minimal harus ada 1 blok kotak.');
+  state.roi.blocks.splice(state.activeBlockIdx, 1);
+  state.activeBlockIdx = Math.max(0, state.activeBlockIdx - 1);
+  renderEditorBlockPills();
+  renderRoiEditor();
+  drawCameraRoiGuide();
+};
+
+function getEditorCoords(evt) {
+  const rect = editorCanvas.getBoundingClientRect();
+  return {
+    x: (evt.clientX - rect.left) * (editorCanvas.width / rect.width),
+    y: (evt.clientY - rect.top) * (editorCanvas.height / rect.height)
+  };
+}
+
+editorCanvas.addEventListener('pointerdown', evt => {
+  const blk = getActiveEditorBlock();
+  if (!blk || !blk.corners) return;
+  const pt = getEditorCoords(evt);
+  const hitR = Math.max(28, editorCanvas.width * 0.055);
+
+  for (let i = 0; i < blk.corners.length; i++) {
+    const cx = blk.corners[i].nx * editorCanvas.width;
+    const cy = blk.corners[i].ny * editorCanvas.height;
+    if (Math.hypot(pt.x - cx, pt.y - cy) <= hitR) {
+      state.draggingCornerIdx = i;
+      editorCanvas.setPointerCapture(evt.pointerId);
+      return;
+    }
+  }
+  for (let bIdx = 0; bIdx < state.roi.blocks.length; bIdx++) {
+    const ob = state.roi.blocks[bIdx];
+    for (let i = 0; i < ob.corners.length; i++) {
+      const cx = ob.corners[i].nx * editorCanvas.width;
+      const cy = ob.corners[i].ny * editorCanvas.height;
+      if (Math.hypot(pt.x - cx, pt.y - cy) <= hitR) {
+        state.activeBlockIdx = bIdx;
+        state.draggingCornerIdx = i;
+        editorCanvas.setPointerCapture(evt.pointerId);
+        renderEditorBlockPills();
+        renderRoiEditor();
+        return;
+      }
+    }
+  }
+});
+
+editorCanvas.addEventListener('pointermove', evt => {
+  if (state.draggingCornerIdx === -1) return;
+  const blk = getActiveEditorBlock();
+  if (!blk) return;
+  const pt = getEditorCoords(evt);
+  blk.corners[state.draggingCornerIdx] = {
+    nx: Math.min(0.99, Math.max(0.01, pt.x / editorCanvas.width)),
+    ny: Math.min(0.99, Math.max(0.01, pt.y / editorCanvas.height))
+  };
+  renderRoiEditor();
+});
+
+editorCanvas.addEventListener('pointerup', () => {
+  if (state.draggingCornerIdx !== -1) {
+    state.draggingCornerIdx = -1;
+    drawCameraRoiGuide();
+  }
+});
+editorCanvas.addEventListener('pointercancel', () => { state.draggingCornerIdx = -1; });
+
+document.getElementById('btnSaveRoi').onclick = async () => {
+  const btn = document.getElementById('btnSaveRoi');
+  btn.disabled = true; btn.textContent = 'Menyimpan & Membaca Kunci...';
+  hideAlert();
+  try {
+    const res = await fetch('/api/save-roi', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        crop_size: state.roi.crop_size || 96,
+        blocks: state.roi.blocks,
+        reextract_master: true
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Gagal menyimpan ROI');
+
+    state.masterAnswers = data.answers || {};
+    await refreshStatus();
+    if (data.review_items && data.review_items.length > 0) {
+      showAlert(`Kotak tersimpan & ${data.total_questions} soal dibaca! Ada ${data.review_items.length} soal ragu/kosong—cek & tap kunci di bawah.`, 'info');
+    } else {
+      showAlert(`Kotak & Kunci Jawaban (${data.total_questions} soal) berhasil disimpan! Siap jepret & scan di Tab 1.`, 'ok');
+    }
+  } catch (err) {
+    showAlert(err.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Simpan Kotak & Baca Kunci Jawaban';
+  }
+};
+
+document.getElementById('btnToggleCamera').onclick = () => {
+  state.showMasterCamera = !state.showMasterCamera;
+  updateTabVisibility();
+};
+
+// ===================== STATUS & TABS =====================
+async function refreshStatus() {
+  const res = await fetch('/api/status');
+  state.status = await res.json();
+  const badge = document.getElementById('statusBadge');
+  if (!state.status.model_loaded) {
+    badge.textContent = 'Model Belum Ada';
+    badge.className = 'status-dot err';
+  } else if (!state.status.master_key_ready) {
+    badge.textContent = 'Belum Ada Kunci';
+    badge.className = 'status-dot';
+  } else {
+    badge.textContent = `Siap (${state.status.total_questions} soal)`;
+    badge.className = 'status-dot ok';
+  }
+
+  document.getElementById('dsStatsText').textContent =
+    `0_kosong: ${state.status.dataset_0_count || 0} | 1_silang: ${state.status.dataset_1_count || 0} | raw_data: ${state.status.raw_data_count || 0} foto`;
+
+  state.roi = await (await fetch('/api/roi')).json();
+  renderEditorBlockPills();
+  drawCameraRoiGuide();
+
+  if (state.status.master_image_ready) {
+    const imgUrl = '/api/master-image?t=' + Date.now();
+    masterOverlayImg.src = imgUrl;
+    loadMasterImgForEditor(imgUrl);
+  }
+  if (state.status.master_key_ready) {
+    const mk = await (await fetch('/api/master-key')).json();
+    state.masterAnswers = mk.answers || {};
+    renderMasterKeyGrid();
+  }
+  updateTabVisibility();
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => {
+    state.tab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+    hideAlert();
+    updateTabVisibility();
+    if (state.tab === 'rekap') loadRekap();
+  };
+});
+
+function updateTabVisibility() {
+  const isScan = state.tab === 'scan';
+  const isMaster = state.tab === 'master';
+  const isRekap = state.tab === 'rekap';
+  const hasMasterImg = !!state.status?.master_image_ready;
+
+  const showCam = isScan || (isMaster && (state.showMasterCamera || !hasMasterImg));
+  document.getElementById('cameraSection').classList.toggle('hidden', !showCam);
+  document.getElementById('scanControls').classList.toggle('hidden', !isScan);
+  document.getElementById('masterControls').classList.toggle('hidden', !isMaster);
+
+  document.getElementById('roiEditorSection').classList.toggle('hidden', !(isMaster && hasMasterImg));
+  document.getElementById('masterKeySection').classList.toggle('hidden', !(isMaster && hasMasterImg));
+  document.getElementById('rekapSection').classList.toggle('hidden', !isRekap);
+
+  masterOverlayImg.classList.toggle('hidden', !(isScan && hasMasterImg));
+  roiCanvas.classList.toggle('hidden', !isMaster);
+
+  if (!isScan) {
+    document.getElementById('reviewSection').classList.add('hidden');
+    document.getElementById('resultSection').classList.add('hidden');
+  }
+  if (isMaster) {
+    drawCameraRoiGuide();
+    renderRoiEditor();
+  }
+}
+
+document.getElementById('opacitySlider').addEventListener('input', e => {
+  document.getElementById('opVal').textContent = e.target.value + '%';
+  masterOverlayImg.style.opacity = (parseInt(e.target.value) / 100).toFixed(2);
+});
+
+// ===================== MASTER KUNCI =====================
+async function uploadMasterBlob(blob, filename = 'master_kunci.jpg') {
+  const btn = document.getElementById('btnCaptureMaster');
+  btn.disabled = true; btn.textContent = 'Mengunggah Master...';
+  hideAlert();
+  try {
+    const fd = new FormData();
+    fd.append('file', blob, filename);
+    const res = await fetch('/api/upload-master', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Gagal upload master');
+
+    state.masterAnswers = data.answers || {};
+    state.showMasterCamera = false;
+    await refreshStatus();
+    showAlert('Foto Master tersimpan! Geser 4 sudut kuning agar kotak pas di huruf A–E, lalu klik "Simpan Kotak & Baca Kunci Jawaban".', 'info');
+    document.getElementById('roiEditorSection').scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    showAlert(err.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Jepret Master Kunci';
+  }
+}
+
+document.getElementById('btnCaptureMaster').onclick = async () => {
+  try {
+    const blob = await captureFrameBlob(0, 0.92);
+    await uploadMasterBlob(blob, 'master_kunci.jpg');
+  } catch (err) {
+    showAlert(err.message, 'err');
+  }
+};
+
+document.getElementById('btnUploadMasterFile').onclick = () => document.getElementById('masterFileInput').click();
+document.getElementById('masterFileInput').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (f) await uploadMasterBlob(f, f.name);
+});
+
+function renderMasterKeyGrid() {
+  const grid = document.getElementById('masterKeyGrid');
+  grid.innerHTML = '';
+  const keys = Object.keys(state.masterAnswers).sort((a,b) => Number(a) - Number(b));
+  const cycle = ['A','B','C','D','E', null];
+  keys.forEach(k => {
+    const val = state.masterAnswers[k];
+    const div = document.createElement('div');
+    div.className = 'key-chip';
+    div.innerHTML = `${k}. <b>${val || '-'}</b>`;
+    div.onclick = () => {
+      const idx = cycle.indexOf(val);
+      state.masterAnswers[k] = cycle[(idx + 1) % cycle.length];
+      renderMasterKeyGrid();
+    };
+    grid.appendChild(div);
+  });
+}
+
+document.getElementById('btnSaveMasterKey').onclick = async () => {
+  const res = await fetch('/api/save-master-key', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ answers: state.masterAnswers })
+  });
+  if (res.ok) showAlert('Perubahan Kunci Jawaban berhasil disimpan!', 'ok');
+};
+
+// ===================== JEPRET SEKALI: SCAN & SIMPAN NILAI =====================
+async function submitStudentScan(blob, filename = 'scan.jpg') {
+  const btn = document.getElementById('btnScan');
+  const btnGal = document.getElementById('btnUploadScanFile');
+  btn.disabled = true;
+  btnGal.disabled = true;
+  btn.textContent = 'Memproses...';
+  hideAlert();
+  document.getElementById('resultSection').classList.add('hidden');
+  document.getElementById('reviewSection').classList.add('hidden');
+
+  try {
+    const fd = new FormData();
+    fd.append('file', blob, filename);
+    fd.append('student_name', document.getElementById('studentName').value.trim() || 'Siswa');
+    fd.append('use_alignment', document.getElementById('useAlign').checked ? 'true' : 'false');
+    fd.append('save_to_dataset', document.getElementById('saveDatasetChk').checked ? 'true' : 'false');
+
+    const res = await fetch('/api/scan', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Gagal memindai');
+
+    if (data.status === 'needs_review') {
+      openReviewUI(data.scan_id, data.review_items);
+    } else {
+      showFinalResult(data);
+    }
+  } catch (err) {
+    showAlert(err.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btnGal.disabled = false;
+    btn.textContent = 'Jepret & Scan';
+  }
+}
+
+document.getElementById('btnScan').onclick = async () => {
+  try {
+    const blob = await captureFrameBlob(0, 0.92);
+    await submitStudentScan(blob, 'scan.jpg');
+  } catch (err) {
+    showAlert(err.message, 'err');
+  }
+};
+
+document.getElementById('btnUploadScanFile').onclick = () => document.getElementById('scanFileInput').click();
+document.getElementById('scanFileInput').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) await submitStudentScan(f, f.name);
+});
+
+const zoomModal = document.getElementById('zoomModal');
+document.getElementById('btnCloseZoom').onclick = () => zoomModal.close();
+zoomModal.addEventListener('click', evt => {
+  if (evt.target === zoomModal) zoomModal.close();
+});
+
+function openZoomModal(title, imgSrc, reason) {
+  document.getElementById('zoomModalTitle').textContent = title;
+  document.getElementById('zoomModalImg').src = imgSrc;
+  document.getElementById('zoomModalReason').textContent = reason || '';
+  if (typeof zoomModal.showModal === 'function') zoomModal.showModal();
+}
+
+function openReviewUI(scanId, items) {
+  state.pendingScanId = scanId;
+  state.reviewDecisions = {};
+  document.getElementById('reviewCountBadge').textContent = `${items.length} soal`;
+  const list = document.getElementById('reviewList');
+  list.innerHTML = '';
+
+  items.forEach((item, idx) => {
+    state.reviewDecisions[item.q_num] = item.predicted;
+    const card = document.createElement('div');
+    card.className = 'review-card';
+    const probs = item.probs || {};
+    const crops = item.option_crops || {};
+    const optCols = Math.min(5, Math.max(2, item.options.length));
+
+    card.innerHTML = `
+      <div class="review-head">
+        <div style="font-weight:700; font-size:0.95rem;">Soal No. ${item.q_num}</div>
+        <span class="review-badge">${idx + 1} / ${items.length}</span>
+      </div>
+      <div style="font-size:0.78rem; color:var(--muted);">${item.reason}</div>
+      <div class="review-strip-wrap">
+        <img class="review-strip" src="${item.row_strip_b64}" alt="Baris soal ${item.q_num}" />
+        <span class="zoom-hint">Ketuk untuk perbesar</span>
+      </div>
+      <div class="opt-grid" style="--opt-cols:${optCols};" id="opts_${item.q_num}"></div>
+      <button type="button" class="opt-empty-btn" id="empty_${item.q_num}">Kosong / Tidak Dijawab</button>
+    `;
+    list.appendChild(card);
+
+    card.querySelector('.review-strip-wrap').onclick = () => {
+      openZoomModal(`Soal No. ${item.q_num}`, item.row_strip_b64, item.reason);
+    };
+
+    const btnWrap = card.querySelector(`#opts_${item.q_num}`);
+    const emptyBtn = card.querySelector(`#empty_${item.q_num}`);
+
+    const syncSelectionUI = () => {
+      const cur = state.reviewDecisions[item.q_num];
+      btnWrap.querySelectorAll('.opt-card').forEach(el => {
+        const isSel = el.dataset.opt === cur;
+        el.classList.toggle('selected', isSel);
+        const letterEl = el.querySelector('.opt-letter');
+        letterEl.textContent = isSel ? `✓ ${el.dataset.opt}` : el.dataset.opt;
+      });
+      const isEmpty = cur === null;
+      emptyBtn.classList.toggle('selected', isEmpty);
+      emptyBtn.textContent = isEmpty ? '✓ Kosong / Tidak Dijawab' : 'Kosong / Tidak Dijawab';
+    };
+
+    item.options.forEach(opt => {
+      const pVal = typeof probs[opt] === 'number' ? probs[opt] : 0;
+      const pct = Math.round(pVal * 100);
+      const isUncertain = pVal >= 0.30;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.opt = opt;
+      b.className = 'opt-card' + (isUncertain ? ' uncertain' : '');
+      const thumbHtml = crops[opt]
+        ? `<img class="opt-thumb" src="${crops[opt]}" alt="Opsi ${opt}" />`
+        : '';
+      b.innerHTML = `
+        ${thumbHtml}
+        <span class="opt-letter">${opt}</span>
+        <span class="opt-prob">${pct}%</span>
+      `;
+      b.onclick = () => {
+        state.reviewDecisions[item.q_num] = opt;
+        syncSelectionUI();
+      };
+      btnWrap.appendChild(b);
+    });
+
+    emptyBtn.onclick = () => {
+      state.reviewDecisions[item.q_num] = null;
+      syncSelectionUI();
+    };
+
+    syncSelectionUI();
+  });
+
+  document.getElementById('reviewSection').classList.remove('hidden');
+  document.getElementById('reviewSection').scrollIntoView({ behavior: 'smooth' });
+}
+
+document.getElementById('btnCancelReview').onclick = () => {
+  state.pendingScanId = null;
+  document.getElementById('reviewSection').classList.add('hidden');
+};
+
+document.getElementById('btnConfirmReview').onclick = async () => {
+  if (!state.pendingScanId) return;
+  const btn = document.getElementById('btnConfirmReview');
+  btn.disabled = true; btn.textContent = 'Menyimpan...';
+  try {
+    const res = await fetch('/api/confirm-scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        scan_id: state.pendingScanId,
+        overrides: state.reviewDecisions
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Gagal menyimpan konfirmasi');
+    state.pendingScanId = null;
+    document.getElementById('reviewSection').classList.add('hidden');
+    showFinalResult(data);
+  } catch (err) {
+    showAlert(err.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Simpan & Hitung Nilai';
+  }
+};
+
+function showFinalResult(data) {
+  const s = data.summary;
+  const ds = data.dataset_saved || { saved_0: 0, saved_1: 0 };
+  document.getElementById('resName').textContent = data.student_name;
+  document.getElementById('resStats').textContent =
+    `Benar: ${s.benar} | Salah: ${s.salah} | Kosong: ${s.kosong} • +${ds.saved_0 + ds.saved_1} kotak ke dataset`;
+  document.getElementById('resScore').textContent = s.skor;
+  document.getElementById('resProofImg').src = data.overlay_b64;
+  document.getElementById('resultSection').classList.remove('hidden');
+  document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
+  showAlert(`Nilai ${data.student_name} (${s.skor}) tersimpan ke Excel & +${ds.saved_0} kosong / +${ds.saved_1} silang ditambahkan ke dataset!`, 'ok');
+}
+
+document.getElementById('btnScanNext').onclick = () => {
+  document.getElementById('resultSection').classList.add('hidden');
+  document.getElementById('studentName').value = '';
+  hideAlert();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+// ===================== REKAP & DATASET =====================
+async function loadRekap() {
+  const res = await fetch('/api/rekap');
+  const data = await res.json();
+  document.getElementById('dsStatsText').textContent =
+    `0_kosong: ${data.dataset_0_count || 0} | 1_silang: ${data.dataset_1_count || 0} | raw_data: ${data.raw_data_count || 0} foto`;
+
+  const tbody = document.getElementById('rekapBody');
+  tbody.innerHTML = '';
+  if (!data.rows || data.rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted); text-align:center;">Belum ada data siswa.</td></tr>';
+    return;
+  }
+  data.rows.slice().reverse().forEach(r => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><b>${r['Nama Siswa']}</b></td>
+      <td style="color:#86efac; font-weight:700;">${r['Skor']}</td>
+      <td>${r['Benar']}/${r['Salah']}/${r['Kosong']}</td>
+      <td style="color:var(--amber);">${r['Cek Manual (No Soal)']}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+startCamera();
+refreshStatus();
+window.addEventListener('resize', drawCameraRoiGuide);
+</script>
+</body>
+</html>
